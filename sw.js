@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mi-agm-v1';
+const CACHE_NAME = 'mi-agm-v2';
 const URLS_TO_CACHE = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
