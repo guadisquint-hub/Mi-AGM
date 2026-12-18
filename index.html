@@ -692,7 +692,7 @@
       });
     }
 
-   // ============ ADMIN: PRODUCTOS (CON EDICIÓN) ============
+// ============ ADMIN: PRODUCTOS (CON EDICIÓN Y STOCK) ============
     let editandoProdId = null;
 
     function renderAdminProductos(el) {
@@ -704,11 +704,12 @@
             <h3 class="font-semibold text-sm">${prodEdit ? "Editar producto: " + prodEdit.nombre : "Agregar producto al catálogo"}</h3>
             ${prodEdit ? `<button type="button" id="btn-cancel-edit-prod" class="text-xs text-zinc-500 hover:text-agm-magenta">Cancelar edición</button>` : ""}
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             <input id="p-codigo" value="${prodEdit ? (prodEdit.codigo || "") : ""}" placeholder="Código (ej. 001)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
             <input id="p-sku" value="${prodEdit ? (prodEdit.sku || "") : ""}" placeholder="SKU (ej. NHG-141)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
             <input id="p-nombre" value="${prodEdit ? (prodEdit.nombre || "") : ""}" required placeholder="Nombre del producto" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
             <input id="p-precio" value="${prodEdit ? (prodEdit.precio || "") : ""}" required type="number" placeholder="Precio en Gs." class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
+            <input id="p-stock" value="${prodEdit ? (prodEdit.stock ?? 0) : 0}" required type="number" min="0" placeholder="Stock en tienda" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
             <input id="p-img" type="file" accept="image/*" class="text-xs self-center" />
           </div>
           ${prodEdit ? `<p class="text-[11px] text-zinc-500">Si no eliges una nueva imagen, se mantendrá la actual.</p>` : ""}
@@ -719,23 +720,36 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
           ${productos
-            .map(
-              (pr) => `
-            <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
+            .map((pr) => {
+              const stk = Number(pr.stock ?? 0);
+              const tieneRestock = (pr.restockSolicitado || 0) > 0;
+              return `
+            <div class="bg-white dark:bg-zinc-900 border ${tieneRestock ? "border-agm-magenta" : "border-zinc-200 dark:border-zinc-800"} rounded-2xl overflow-hidden flex flex-col">
               ${pr.imagen ? `<img src="${pr.imagen}" class="w-full h-32 object-cover" />` : `<div class="w-full h-32 bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs text-zinc-400">Sin foto</div>`}
               <div class="p-3 flex-1 flex flex-col justify-between">
                 <div>
                   <p class="text-sm font-medium">${pr.nombre}</p>
                   <p class="text-[11px] text-zinc-400">Cód: ${pr.codigo || "-"} · SKU: ${pr.sku || "-"}</p>
                   <p class="text-xs text-zinc-500 mt-0.5">${fmtGs(pr.precio)}</p>
+                  <p class="text-xs font-semibold mt-1 ${stk <= 0 ? "text-agm-magenta" : "text-emerald-600 dark:text-emerald-400"}">
+                    Stock en tienda: ${stk} unid.
+                  </p>
+                  ${
+                    tieneRestock
+                      ? `<div class="mt-1.5 flex items-center justify-between gap-1 text-[11px] px-2 py-1 rounded-lg bg-agm-magenta/10 text-agm-magenta font-medium">
+                           <span>Restock pedido: +${pr.restockSolicitado}</span>
+                           <button data-clear-restock="${pr.id}" class="underline">Limpiar</button>
+                         </div>`
+                      : ""
+                  }
                 </div>
                 <div class="flex items-center gap-3 mt-2">
                   <button data-edit-prod="${pr.id}" class="text-xs text-agm-cyan font-medium">Editar</button>
                   <button data-del-prod="${pr.id}" class="text-xs text-agm-magenta font-medium">Eliminar</button>
                 </div>
               </div>
-            </div>`
-            )
+            </div>`;
+            })
             .join("")}
         </div>`;
 
@@ -753,20 +767,37 @@
         const sku = document.getElementById("p-sku").value.trim();
         const nombre = document.getElementById("p-nombre").value.trim();
         const precio = Number(document.getElementById("p-precio").value);
+        const stock = Math.max(0, Number(document.getElementById("p-stock").value) || 0);
         const file = document.getElementById("p-img").files[0];
 
         if (editandoProdId) {
-          const data = { codigo, sku, nombre, precio };
+          const data = { codigo, sku, nombre, precio, stock };
           if (file) data.imagen = await compressImage(file);
           await updateDoc(doc(db, "productos", editandoProdId), data);
           showToast("Producto actualizado");
           editandoProdId = null;
         } else {
           const imagen = file ? await compressImage(file) : "";
-          await addDoc(collection(db, "productos"), { codigo, sku, nombre, precio, imagen, createdAt: serverTimestamp() });
+          await addDoc(collection(db, "productos"), {
+            codigo,
+            sku,
+            nombre,
+            precio,
+            stock,
+            restockSolicitado: 0,
+            imagen,
+            createdAt: serverTimestamp()
+          });
           showToast("Producto agregado");
         }
         renderAdminProductos(el);
+      });
+
+      el.querySelectorAll("[data-clear-restock]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await updateDoc(doc(db, "productos", btn.dataset.clearRestock), { restockSolicitado: 0 });
+          showToast("Aviso de restock limpiado");
+        });
       });
 
       el.querySelectorAll("[data-edit-prod]").forEach((btn) => {
