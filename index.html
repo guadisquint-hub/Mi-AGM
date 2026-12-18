@@ -270,10 +270,10 @@
     { publicKey: EMAILJS_PUBLIC_KEY }
   ).catch((err) => console.error("Error EmailJS:", err));
 }
-          showToast("Cuenta creada. Aguardando habilitación del administrador.");
-        } else {
-          await signInWithEmailAndPassword(auth, email, pass);
-        }
+showToast("Cuenta creada. Aguardando habilitación del administrador.");
+} else {
+  await signInWithEmailAndPassword(auth, email, pass);
+}
       } catch (err) {
         errEl.textContent = isRegisterMode
           ? "No se pudo crear la cuenta (verifica el correo o usa una clave de 6+ caracteres)."
