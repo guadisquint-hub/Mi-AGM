@@ -294,7 +294,7 @@ showToast("Cuenta creada. Aguardando habilitación del administrador.");
       }
 
       currentUser = user;
-      isAdmin = user.uid === ADMIN_UID;
+      isAdmin = ADMIN_UIDS.includes(user.uid);
 
       document.getElementById("view-login").classList.add("hidden");
       document.getElementById("view-app").classList.remove("hidden");
