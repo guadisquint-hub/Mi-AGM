@@ -661,19 +661,29 @@
       });
     }
 
-    // ============ ADMIN: PRODUCTOS ============
+   // ============ ADMIN: PRODUCTOS (CON EDICIÓN) ============
+    let editandoProdId = null;
+
     function renderAdminProductos(el) {
+      const prodEdit = editandoProdId ? productos.find((p) => p.id === editandoProdId) : null;
+
       el.innerHTML = `
-        <form id="form-prod" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
-          <h3 class="font-semibold text-sm">Agregar producto al catálogo</h3>
+        <form id="form-prod" class="bg-white dark:bg-zinc-900 border ${prodEdit ? "border-agm-cyan ring-1 ring-agm-cyan/40" : "border-zinc-200 dark:border-zinc-800"} rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-sm">${prodEdit ? "Editar producto: " + prodEdit.nombre : "Agregar producto al catálogo"}</h3>
+            ${prodEdit ? `<button type="button" id="btn-cancel-edit-prod" class="text-xs text-zinc-500 hover:text-agm-magenta">Cancelar edición</button>` : ""}
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <input id="p-codigo" placeholder="Código (ej. 001)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
-            <input id="p-sku" placeholder="SKU (ej. NHG-141)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
-            <input id="p-nombre" required placeholder="Nombre del producto" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
-            <input id="p-precio" required type="number" placeholder="Precio en Gs." class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
+            <input id="p-codigo" value="${prodEdit ? (prodEdit.codigo || "") : ""}" placeholder="Código (ej. 001)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
+            <input id="p-sku" value="${prodEdit ? (prodEdit.sku || "") : ""}" placeholder="SKU (ej. NHG-141)" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
+            <input id="p-nombre" value="${prodEdit ? (prodEdit.nombre || "") : ""}" required placeholder="Nombre del producto" class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
+            <input id="p-precio" value="${prodEdit ? (prodEdit.precio || "") : ""}" required type="number" placeholder="Precio en Gs." class="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-agm-cyan" />
             <input id="p-img" type="file" accept="image/*" class="text-xs self-center" />
           </div>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-agm-cyan text-white text-sm font-medium hover:opacity-90">Guardar producto</button>
+          ${prodEdit ? `<p class="text-[11px] text-zinc-500">Si no eliges una nueva imagen, se mantendrá la actual.</p>` : ""}
+          <button type="submit" class="px-4 py-2 rounded-xl bg-agm-cyan text-white text-sm font-medium hover:opacity-90">
+            ${prodEdit ? "Guardar cambios" : "Guardar producto"}
+          </button>
         </form>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -688,12 +698,23 @@
                   <p class="text-[11px] text-zinc-400">Cód: ${pr.codigo || "-"} · SKU: ${pr.sku || "-"}</p>
                   <p class="text-xs text-zinc-500 mt-0.5">${fmtGs(pr.precio)}</p>
                 </div>
-                <button data-del-prod="${pr.id}" class="mt-2 text-xs text-agm-magenta text-left font-medium">Eliminar</button>
+                <div class="flex items-center gap-3 mt-2">
+                  <button data-edit-prod="${pr.id}" class="text-xs text-agm-cyan font-medium">Editar</button>
+                  <button data-del-prod="${pr.id}" class="text-xs text-agm-magenta font-medium">Eliminar</button>
+                </div>
               </div>
             </div>`
             )
             .join("")}
         </div>`;
+
+      const cancelBtn = document.getElementById("btn-cancel-edit-prod");
+      if (cancelBtn) {
+        cancelBtn.addEventListener("click", () => {
+          editandoProdId = null;
+          renderAdminProductos(el);
+        });
+      }
 
       document.getElementById("form-prod").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -702,20 +723,37 @@
         const nombre = document.getElementById("p-nombre").value.trim();
         const precio = Number(document.getElementById("p-precio").value);
         const file = document.getElementById("p-img").files[0];
-        const imagen = file ? await compressImage(file) : "";
-        await addDoc(collection(db, "productos"), { codigo, sku, nombre, precio, imagen, createdAt: serverTimestamp() });
-        showToast("Producto agregado");
-        e.target.reset();
+
+        if (editandoProdId) {
+          const data = { codigo, sku, nombre, precio };
+          if (file) data.imagen = await compressImage(file);
+          await updateDoc(doc(db, "productos", editandoProdId), data);
+          showToast("Producto actualizado");
+          editandoProdId = null;
+        } else {
+          const imagen = file ? await compressImage(file) : "";
+          await addDoc(collection(db, "productos"), { codigo, sku, nombre, precio, imagen, createdAt: serverTimestamp() });
+          showToast("Producto agregado");
+        }
+        renderAdminProductos(el);
+      });
+
+      el.querySelectorAll("[data-edit-prod]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          editandoProdId = btn.dataset.editProd;
+          renderAdminProductos(el);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
       });
 
       el.querySelectorAll("[data-del-prod]").forEach((btn) => {
         btn.addEventListener("click", async () => {
+          if (editandoProdId === btn.dataset.delProd) editandoProdId = null;
           await deleteDoc(doc(db, "productos", btn.dataset.delProd));
           showToast("Producto eliminado");
         });
       });
     }
-
     // ============ ADMIN: REVENDEDORES Y COMISIONES ============
     function renderAdminRevendedores(el) {
       const activarUid = new URLSearchParams(window.location.search).get("activar");
