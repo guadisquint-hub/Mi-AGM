@@ -254,13 +254,13 @@
             createdAt: serverTimestamp()
           });
           // Enviar correo al administrador con botón de habilitar
-          if (window.emailjs && EMAILJS_PUBLIC_KEY !== "TU_PUBLIC_KEY") {
-            const linkHabilitar = `${window.location.origin}/?activar=${cred.user.uid}`;
-            await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-              nombre,
-              email,
-              link_habilitar: linkHabilitar
-            }).catch(() => {});
+          if (window.emailjs && EMAILJS_PUBLIC_KEY) {
+  const linkHabilitar = `${window.location.origin}/?activar=${cred.user.uid}`;
+  await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+    nombre,
+    email,
+    link_habilitar: linkHabilitar
+  }).catch((err) => console.error("Error EmailJS:", err));
           }
           showToast("Cuenta creada. Aguardando habilitación del administrador.");
         } else {
