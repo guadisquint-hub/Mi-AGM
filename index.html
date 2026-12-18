@@ -665,8 +665,33 @@
 
       el.querySelectorAll("[data-estado]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          await updateDoc(doc(db, "pedidos", btn.dataset.pid), { estado: btn.dataset.estado });
-          showToast("Estado actualizado a: " + labelEstado(btn.dataset.estado));
+          const pid = btn.dataset.pid;
+          const nuevoEstado = btn.dataset.estado;
+          const pedido = pedidos.find((x) => x.id === pid);
+          const updateData = { estado: nuevoEstado };
+
+          if (
+            pedido &&
+            !pedido.stockDescontado &&
+            ["preparado", "retirado", "enviado", "entregado"].includes(nuevoEstado)
+          ) {
+            for (const it of pedido.items || []) {
+              const prod = productos.find((pr) => pr.id === it.productoId);
+              if (prod) {
+                const stockActual = Number(prod.stock ?? 0);
+                const nuevoStock = Math.max(0, stockActual - (Number(it.cantidad) || 0));
+                await updateDoc(doc(db, "productos", prod.id), { stock: nuevoStock });
+              }
+            }
+            updateData.stockDescontado = true;
+          }
+
+          await updateDoc(doc(db, "pedidos", pid), updateData);
+          showToast(
+            updateData.stockDescontado
+              ? "Estado actualizado y stock descontado automáticamente"
+              : "Estado actualizado a: " + labelEstado(nuevoEstado)
+          );
         });
       });
 
@@ -692,7 +717,7 @@
       });
     }
 
-// ============ ADMIN: PRODUCTOS (CON EDICIÓN Y STOCK) ============
+    // ============ ADMIN: PRODUCTOS (CON EDICIÓN Y STOCK) ============
     let editandoProdId = null;
 
     function renderAdminProductos(el) {
@@ -816,6 +841,7 @@
         });
       });
     }
+
     // ============ ADMIN: REVENDEDORES Y COMISIONES ============
     function renderAdminRevendedores(el) {
       const activarUid = new URLSearchParams(window.location.search).get("activar");
@@ -947,8 +973,11 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div class="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3">
             ${productos
-              .map(
-                (pr) => `
+              .map((pr) => {
+                const stk = Number(pr.stock ?? 0);
+                const enCarrito = cart[pr.id] || 0;
+                const sinStock = stk <= 0;
+                return `
               <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
                 ${pr.imagen ? `<img src="${pr.imagen}" class="w-full h-28 object-cover" />` : `<div class="w-full h-28 bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs text-zinc-400">Sin foto</div>`}
                 <div class="p-3 flex-1 flex flex-col justify-between gap-2">
@@ -956,15 +985,24 @@
                     <p class="text-sm font-medium">${pr.nombre}</p>
                     <p class="text-[11px] text-zinc-400">${pr.sku ? "SKU: " + pr.sku : ""}</p>
                     <p class="text-xs text-zinc-500">${fmtGs(pr.precio)}</p>
+                    <p class="text-[11px] font-semibold mt-0.5 ${sinStock ? "text-agm-magenta" : "text-emerald-600 dark:text-emerald-400"}">
+                      ${sinStock ? "Sin stock en tienda" : "Disponible: " + stk + " unid."}
+                    </p>
                   </div>
-                  <div class="flex items-center justify-between gap-1">
-                    <button data-minus="${pr.id}" class="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700">-</button>
-                    <span class="text-sm font-medium">${cart[pr.id] || 0}</span>
-                    <button data-plus="${pr.id}" class="w-8 h-8 rounded-lg bg-agm-cyan text-white font-medium">+</button>
-                  </div>
+                  ${
+                    sinStock
+                      ? `<button data-restock="${pr.id}" class="w-full py-1.5 rounded-lg bg-agm-magenta/10 border border-agm-magenta/30 text-agm-magenta text-xs font-medium hover:bg-agm-magenta hover:text-white transition">
+                           Solicitar restock
+                         </button>`
+                      : `<div class="flex items-center justify-between gap-1">
+                           <button data-minus="${pr.id}" class="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700">-</button>
+                           <span class="text-sm font-medium">${enCarrito}</span>
+                           <button data-plus="${pr.id}" ${enCarrito >= stk ? "disabled" : ""} class="w-8 h-8 rounded-lg bg-agm-cyan text-white font-medium disabled:opacity-40">+</button>
+                         </div>`
+                  }
                 </div>
-              </div>`
-              )
+              </div>`;
+              })
               .join("")}
           </div>
 
@@ -1039,6 +1077,20 @@
         b.addEventListener("click", () => {
           cart[b.dataset.minus] = Math.max(0, (cart[b.dataset.minus] || 0) - 1);
           renderCatalogo(el);
+        })
+      );
+      el.querySelectorAll("[data-restock]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          const pid = b.dataset.restock;
+          const prod = productos.find((x) => x.id === pid);
+          if (!prod) return;
+          const cantStr = prompt(`¿Cuántas unidades de "${prod.nombre}" necesitas que repongan?`, "1");
+          const cant = parseInt(cantStr, 10);
+          if (!cant || cant <= 0) return;
+          await updateDoc(doc(db, "productos", pid), {
+            restockSolicitado: (Number(prod.restockSolicitado) || 0) + cant
+          });
+          showToast(`Solicitud de restock (+${cant}) enviada al administrador`);
         })
       );
       document.getElementById("sel-cliente").addEventListener("change", (e) => {
