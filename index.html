@@ -180,9 +180,20 @@
 
     const fmtGs = (n) => "Gs. " + (Number(n) || 0).toLocaleString("es-PY");
 
+    function labelEstado(estado) {
+      const e = (estado || "pendiente").toLowerCase();
+      if (e === "preparado") return "Preparado (listo para retirar)";
+      if (e === "retirado") return "Retirado de tienda";
+      if (e === "enviado") return "Enviado por transportadora";
+      if (e === "entregado") return "Entregado";
+      return "Pendiente";
+    }
+
     function badgeEstado(estado) {
       const e = (estado || "pendiente").toLowerCase();
       if (e === "entregado") return "bg-agm-cyan/15 text-agm-cyan border border-agm-cyan/30";
+      if (e === "preparado") return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30";
+      if (e === "enviado") return "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30";
       if (e === "retirado") return "bg-agm-yellow/40 text-agm-black dark:bg-agm-yellow dark:text-agm-black";
       return "bg-agm-magenta/10 text-agm-magenta border border-agm-magenta/25";
     }
@@ -192,6 +203,16 @@
       t.textContent = msg;
       t.classList.remove("hidden");
       setTimeout(() => t.classList.add("hidden"), 2800);
+    }
+
+    function openDataUrl(dataUrl) {
+      if (!dataUrl) return;
+      const w = window.open("");
+      if (dataUrl.startsWith("data:application/pdf")) {
+        w.document.write(`<iframe src="${dataUrl}" style="width:100%;height:100vh;border:0;"></iframe>`);
+      } else {
+        w.document.write(`<img src="${dataUrl}" style="max-width:100%;height:auto;" />`);
+      }
     }
 
     function readFileAsDataURL(file) {
@@ -455,7 +476,7 @@
             it.cantidad || 1,
             fmtGs(it.precio),
             fmtGs((it.precio || 0) * (it.cantidad || 1)),
-            p.estado || "pendiente"
+            labelEstado(p.estado)
           ]);
         });
       });
@@ -478,7 +499,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
           <div>
             <h3 class="font-semibold text-sm">Pedidos recibidos (${pedidos.length})</h3>
-            <p class="text-xs text-zinc-500">Marca cada artículo para armar los pedidos o descarga la lista en PDF.</p>
+            <p class="text-xs text-zinc-500">Marca cada artículo, cambia el estado o sube la foto de la guía de transportadora.</p>
           </div>
           <button id="btn-export-pdf" class="text-xs px-4 py-2 rounded-xl bg-agm-black dark:bg-white text-white dark:text-agm-black font-medium hover:opacity-90">
             Descargar PDF de Pedidos
@@ -509,7 +530,7 @@
                 </div>
                 <div class="text-right">
                   <p class="font-semibold text-sm">${fmtGs(p.total)}</p>
-                  <span class="inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-full capitalize ${badgeEstado(p.estado)}">${p.estado || "pendiente"}</span>
+                  <span class="inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-full ${badgeEstado(p.estado)}">${labelEstado(p.estado)}</span>
                 </div>
               </div>
 
@@ -541,9 +562,28 @@
                   .join("")}
               </div>
 
+              <!-- Guía de transporte -->
+              <div class="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-1">
+                  <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">Guía de transportadora (foto o PDF)</p>
+                  <input type="file" accept="image/*,application/pdf" data-upload-guia="${p.id}"
+                    class="block text-xs text-zinc-600 dark:text-zinc-300
+                           file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0
+                           file:text-[11px] file:font-semibold file:bg-indigo-600 file:text-white
+                           hover:file:bg-indigo-700 cursor-pointer" />
+                </div>
+                ${
+                  p.guiaTransporte
+                    ? `<button data-view-guia="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 font-medium">Ver guía de transporte</button>`
+                    : `<span class="text-[11px] text-zinc-400">Sin guía cargada</span>`
+                }
+              </div>
+
               <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                 ${p.comprobante ? `<button data-view-comp="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:border-agm-cyan">Ver comprobante</button>` : ""}
-                <button data-estado="retirado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-agm-yellow/30">Marcar retirado</button>
+                <button data-estado="preparado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium">Pedido preparado</button>
+                <button data-estado="retirado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-agm-yellow/30">Retirado de tienda</button>
+                <button data-estado="enviado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-500/10 font-medium">Enviado por transportadora</button>
                 <button data-estado="entregado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:border-agm-cyan hover:text-agm-cyan">Marcar entregado</button>
                 ${
                   !p.liquidado
@@ -567,10 +607,35 @@
         });
       });
 
+      el.querySelectorAll("[data-upload-guia]").forEach((inp) => {
+        inp.addEventListener("change", async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const pid = inp.dataset.uploadGuia;
+          try {
+            let dataUrl = "";
+            if (f.type === "application/pdf") {
+              if (f.size > 700 * 1024) return showToast("El PDF es muy pesado (máx. 700 KB)");
+              dataUrl = await readFileAsDataURL(f);
+            } else {
+              dataUrl = await compressImage(f);
+            }
+            await updateDoc(doc(db, "pedidos", pid), {
+              guiaTransporte: dataUrl,
+              estado: "enviado"
+            });
+            showToast("Guía cargada y pedido marcado como enviado");
+          } catch (err) {
+            console.error("Error subiendo guía:", err);
+            showToast("No se pudo subir la guía");
+          }
+        });
+      });
+
       el.querySelectorAll("[data-estado]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           await updateDoc(doc(db, "pedidos", btn.dataset.pid), { estado: btn.dataset.estado });
-          showToast("Estado actualizado");
+          showToast("Estado actualizado a: " + labelEstado(btn.dataset.estado));
         });
       });
 
@@ -584,19 +649,19 @@
       el.querySelectorAll("[data-view-comp]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const p = pedidos.find((x) => x.id === btn.dataset.viewComp);
-          if (p?.comprobante) {
-            const w = window.open("");
-            if (p.comprobante.startsWith("data:application/pdf")) {
-              w.document.write(`<iframe src="${p.comprobante}" style="width:100%;height:100vh;border:0;"></iframe>`);
-            } else {
-              w.document.write(`<img src="${p.comprobante}" style="max-width:100%;height:auto;" />`);
-            }
-          }
+          if (p?.comprobante) openDataUrl(p.comprobante);
+        });
+      });
+
+      el.querySelectorAll("[data-view-guia]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = pedidos.find((x) => x.id === btn.dataset.viewGuia);
+          if (p?.guiaTransporte) openDataUrl(p.guiaTransporte);
         });
       });
     }
 
-    // ============ ADMIN: PRODUCTOS (con Código y SKU) ============
+    // ============ ADMIN: PRODUCTOS ============
     function renderAdminProductos(el) {
       el.innerHTML = `
         <form id="form-prod" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
@@ -753,7 +818,7 @@
       });
     }
 
-    // ============ REVENDEDOR: CATÁLOGO Y CARRITO (CON COMPROBANTE + QR PAGO) ============
+    // ============ REVENDEDOR: CATÁLOGO Y CARRITO ============
     function renderCatalogo(el) {
       const cartItems = Object.entries(cart)
         .filter(([, q]) => q > 0)
@@ -951,6 +1016,7 @@
           comisionPct: comPct,
           comisionMonto: Math.round(total * (comPct / 100)),
           comprobante: comprobanteBase64,
+          guiaTransporte: "",
           checks: {},
           estado: "pendiente",
           liquidado: false,
@@ -974,16 +1040,35 @@
         .map(
           (p) => `
         <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-2">
-          <div class="flex justify-between items-start">
+          <div class="flex flex-wrap justify-between items-start gap-2">
             <div>
               <p class="font-semibold text-sm">Pedido #${p.numero} — ${p.clienteNombre}</p>
               <p class="text-xs text-zinc-500">RUC: ${p.clienteRuc} · Total: ${fmtGs(p.total)}</p>
             </div>
-            <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full capitalize ${badgeEstado(p.estado)}">${p.estado}</span>
+            <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${badgeEstado(p.estado)}">${labelEstado(p.estado)}</span>
           </div>
-          <div class="flex gap-2 pt-2">
+
+          ${
+            p.estado === "preparado"
+              ? `<div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                   Tu pedido está preparado y listo para ser retirado de la tienda.
+                 </div>`
+              : ""
+          }
+
+          ${
+            p.estado === "enviado"
+              ? `<div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs font-medium text-indigo-700 dark:text-indigo-400 flex flex-wrap items-center justify-between gap-2">
+                   <span>Tu pedido fue enviado por transportadora.</span>
+                   ${p.guiaTransporte ? `<button data-my-view-guia="${p.id}" class="underline font-semibold">Ver guía de transporte</button>` : ""}
+                 </div>`
+              : ""
+          }
+
+          <div class="flex flex-wrap gap-2 pt-2">
             <button data-my-estado="retirado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-agm-yellow/30">Marcar retirado de tienda</button>
             <button data-my-estado="entregado" data-pid="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:border-agm-cyan hover:text-agm-cyan">Marcar entregado al cliente</button>
+            ${p.guiaTransporte && p.estado !== "enviado" ? `<button data-my-view-guia="${p.id}" class="text-xs px-3 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-600 dark:text-indigo-400">Ver guía de transporte</button>` : ""}
           </div>
         </div>`
         )
@@ -992,7 +1077,14 @@
       el.querySelectorAll("[data-my-estado]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           await updateDoc(doc(db, "pedidos", btn.dataset.pid), { estado: btn.dataset.myEstado });
-          showToast("Pedido actualizado");
+          showToast("Pedido actualizado a: " + labelEstado(btn.dataset.myEstado));
+        });
+      });
+
+      el.querySelectorAll("[data-my-view-guia]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = pedidos.find((x) => x.id === btn.dataset.myViewGuia);
+          if (p?.guiaTransporte) openDataUrl(p.guiaTransporte);
         });
       });
     }
