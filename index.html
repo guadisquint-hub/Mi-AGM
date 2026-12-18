@@ -146,8 +146,9 @@
     const EMAILJS_TEMPLATE_ID = "template_759g8h5";
     const EMAILJS_PUBLIC_KEY = "OSxcrYToZtwxjuRKw";
     if (window.emailjs && EMAILJS_PUBLIC_KEY) {
-      emailjs.init(EMAILJS_PUBLIC_KEY);
-    }
+   if (window.emailjs && EMAILJS_PUBLIC_KEY) {
+  emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+}
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
