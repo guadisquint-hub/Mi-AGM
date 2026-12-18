@@ -257,7 +257,7 @@
             createdAt: serverTimestamp()
           });
           // Enviar correo al administrador con botón de habilitar
-          iif (window.emailjs && EMAILJS_PUBLIC_KEY) {
+         if (window.emailjs && EMAILJS_PUBLIC_KEY) {
   const linkHabilitar = `${window.location.origin}/?activar=${cred.user.uid}`;
   await emailjs.send(
     EMAILJS_SERVICE_ID,
