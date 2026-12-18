@@ -615,7 +615,7 @@
           try {
             let dataUrl = "";
             if (f.type === "application/pdf") {
-              if (f.size > 700 * 1024) return showToast("El PDF es muy pesado (máx. 700 KB)");
+              if (f.size > 450 * 1024) return showToast("El PDF es muy pesado (máx. 450 KB)");
               dataUrl = await readFileAsDataURL(f);
             } else {
               dataUrl = await compressImage(f);
@@ -994,8 +994,8 @@
         try {
           comprobanteNombre = f.name;
           if (f.type === "application/pdf") {
-            if (f.size > 700 * 1024) {
-              showToast("El PDF es muy pesado (máx. 700 KB)");
+            if (f.size > 450 * 1024) {
+  showToast("El PDF es muy pesado (máx. 450 KB)");
               comprobanteBase64 = "";
               comprobanteNombre = "";
               if (lbl) lbl.textContent = "Ningún archivo seleccionado";
