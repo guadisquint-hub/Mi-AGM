@@ -11,7 +11,7 @@
   <!-- Librerías para exportar PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-  <!-- EmailJS para notificación de nuevo revendedor -->
+  <!-- EmailJS para notificación de nuevo revendedor y restock -->
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <!-- Librería para generar QR de pago -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -553,7 +553,7 @@
             const pct = items.length ? Math.round((checkedCount / items.length) * 100) : 0;
 
             return `
-            <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+            <div class="bg-white dark:bg-zinc-900 border ${p.tieneRestock ? "border-agm-magenta" : "border-zinc-200 dark:border-zinc-800"} rounded-2xl p-5 space-y-4">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 class="font-semibold text-base">${p.revendedorNombre || p.revendedorEmail || "Revendedor"} — Pedido #${p.numero || p.id.slice(0, 4)}</h3>
@@ -575,6 +575,19 @@
                 </div>
               </div>
 
+              ${
+                p.tieneRestock
+                  ? `<div class="p-3 rounded-xl bg-agm-magenta/10 border border-agm-magenta/30 text-xs text-agm-magenta font-medium space-y-1">
+                       <p class="font-semibold">⚠ Este pedido incluye solicitud de restock:</p>
+                       <ul class="list-disc list-inside">
+                         ${(p.restockDetalle || [])
+                           .map((r) => `<li>${r.nombre}: faltan <strong>+${r.cantidad} unid.</strong></li>`)
+                           .join("")}
+                       </ul>
+                     </div>`
+                  : ""
+              }
+
               <div class="space-y-2">
                 ${items
                   .map(
@@ -584,7 +597,10 @@
                       <input type="checkbox" data-pid="${p.id}" data-idx="${idx}" ${checks[idx] ? "checked" : ""}
                         class="w-4 h-4 rounded accent-agm-cyan" />
                       <div>
-                        <p class="text-sm font-medium ${checks[idx] ? "line-through text-zinc-400" : ""}">${it.nombre}</p>
+                        <p class="text-sm font-medium ${checks[idx] ? "line-through text-zinc-400" : ""}">
+                          ${it.nombre}
+                          ${it.restockNecesario > 0 ? `<span class="text-[11px] text-agm-magenta font-semibold">(+${it.restockNecesario} restock)</span>` : ""}
+                        </p>
                         <p class="text-xs text-zinc-500">Cód: ${it.codigo || "-"} · SKU: ${it.sku || "-"} · Cant: ${it.cantidad} · ${fmtGs(it.precio)}</p>
                       </div>
                     </div>
@@ -950,20 +966,23 @@
         .filter(([, q]) => q > 0)
         .map(([pid, q]) => {
           const p = productos.find((x) => x.id === pid);
-          return p
-            ? {
-                productoId: p.id,
-                codigo: p.codigo || "",
-                sku: p.sku || "",
-                nombre: p.nombre,
-                precio: p.precio,
-                cantidad: q
-              }
-            : null;
+          if (!p) return null;
+          const stk = Number(p.stock ?? 0);
+          const faltante = Math.max(0, q - stk);
+          return {
+            productoId: p.id,
+            codigo: p.codigo || "",
+            sku: p.sku || "",
+            nombre: p.nombre,
+            precio: p.precio,
+            cantidad: q,
+            restockNecesario: faltante
+          };
         })
         .filter(Boolean);
 
       const total = cartItems.reduce((a, b) => a + b.precio * b.cantidad, 0);
+      const totalRestockPedido = cartItems.reduce((a, b) => a + (b.restockNecesario || 0), 0);
       const miPerfil = revendedores.find((r) => r.id === currentUser.uid) || {
         comisionPct: 0,
         nombre: currentUser.displayName || currentUser.email
@@ -977,8 +996,9 @@
                 const stk = Number(pr.stock ?? 0);
                 const enCarrito = cart[pr.id] || 0;
                 const sinStock = stk <= 0;
+                const faltante = Math.max(0, enCarrito - stk);
                 return `
-              <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
+              <div class="bg-white dark:bg-zinc-900 border ${faltante > 0 ? "border-agm-magenta" : "border-zinc-200 dark:border-zinc-800"} rounded-2xl overflow-hidden flex flex-col">
                 ${pr.imagen ? `<img src="${pr.imagen}" class="w-full h-28 object-cover" />` : `<div class="w-full h-28 bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs text-zinc-400">Sin foto</div>`}
                 <div class="p-3 flex-1 flex flex-col justify-between gap-2">
                   <div>
@@ -986,20 +1006,28 @@
                     <p class="text-[11px] text-zinc-400">${pr.sku ? "SKU: " + pr.sku : ""}</p>
                     <p class="text-xs text-zinc-500">${fmtGs(pr.precio)}</p>
                     <p class="text-[11px] font-semibold mt-0.5 ${sinStock ? "text-agm-magenta" : "text-emerald-600 dark:text-emerald-400"}">
-                      ${sinStock ? "Sin stock en tienda" : "Disponible: " + stk + " unid."}
+                      ${sinStock ? "Sin stock (a pedido / restock)" : "Disponible: " + stk + " unid."}
                     </p>
+                    ${
+                      faltante > 0
+                        ? `<p class="text-[10px] font-semibold text-agm-magenta mt-0.5">Se pedirá restock de +${faltante} unid.</p>`
+                        : ""
+                    }
                   </div>
-                  ${
-                    sinStock
-                      ? `<button data-restock="${pr.id}" class="w-full py-1.5 rounded-lg bg-agm-magenta/10 border border-agm-magenta/30 text-agm-magenta text-xs font-medium hover:bg-agm-magenta hover:text-white transition">
-                           Solicitar restock
-                         </button>`
-                      : `<div class="flex items-center justify-between gap-1">
-                           <button data-minus="${pr.id}" class="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700">-</button>
-                           <span class="text-sm font-medium">${enCarrito}</span>
-                           <button data-plus="${pr.id}" ${enCarrito >= stk ? "disabled" : ""} class="w-8 h-8 rounded-lg bg-agm-cyan text-white font-medium disabled:opacity-40">+</button>
-                         </div>`
-                  }
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <button data-minus="${pr.id}" class="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700">-</button>
+                      <span class="text-sm font-medium">${enCarrito}</span>
+                      <button data-plus="${pr.id}" class="w-8 h-8 rounded-lg ${sinStock || enCarrito >= stk ? "bg-agm-magenta" : "bg-agm-cyan"} text-white font-medium">+</button>
+                    </div>
+                    ${
+                      sinStock
+                        ? `<button data-restock="${pr.id}" class="w-full py-1 rounded-lg bg-agm-magenta/10 border border-agm-magenta/30 text-agm-magenta text-[10px] font-medium hover:bg-agm-magenta hover:text-white transition">
+                             Solo avisar restock
+                           </button>`
+                        : ""
+                    }
+                  </div>
                 </div>
               </div>`;
               })
@@ -1032,12 +1060,33 @@
             </div>
 
             <div class="border-t border-zinc-100 dark:border-zinc-800 pt-2 text-sm space-y-1">
-              ${cartItems.map((i) => `<div class="flex justify-between text-xs"><span>${i.cantidad}x ${i.nombre}</span><span>${fmtGs(i.precio * i.cantidad)}</span></div>`).join("") || `<p class="text-xs text-zinc-400">Carrito vacío</p>`}
+              ${
+                cartItems
+                  .map(
+                    (i) => `
+                  <div class="flex justify-between text-xs">
+                    <span>
+                      ${i.cantidad}x ${i.nombre}
+                      ${i.restockNecesario > 0 ? `<span class="text-agm-magenta font-semibold">(+${i.restockNecesario} restock)</span>` : ""}
+                    </span>
+                    <span>${fmtGs(i.precio * i.cantidad)}</span>
+                  </div>`
+                  )
+                  .join("") || `<p class="text-xs text-zinc-400">Carrito vacío</p>`
+              }
               <div class="flex justify-between font-semibold pt-2">
                 <span>Total</span>
                 <span>${fmtGs(total)}</span>
               </div>
             </div>
+
+            ${
+              totalRestockPedido > 0
+                ? `<div class="p-2.5 rounded-xl bg-agm-magenta/10 border border-agm-magenta/30 text-[11px] text-agm-magenta font-medium">
+                     Este pedido incluye ${totalRestockPedido} unid. sin stock. Al enviarlo, el administrador recibirá automáticamente la solicitud de restock.
+                   </div>`
+                : ""
+            }
 
             <button
               id="btn-generar-qr"
@@ -1154,6 +1203,8 @@
 
         const comPct = Number(miPerfil.comisionPct) || 0;
         const numero = Math.floor(1000 + Math.random() * 9000);
+        const itemsConRestock = cartItems.filter((i) => i.restockNecesario > 0);
+        const tieneRestock = itemsConRestock.length > 0;
 
         await addDoc(collection(db, "pedidos"), {
           numero,
@@ -1172,13 +1223,50 @@
           checks: {},
           estado: "pendiente",
           liquidado: false,
+          tieneRestock,
+          restockDetalle: itemsConRestock.map((i) => ({
+            productoId: i.productoId,
+            nombre: i.nombre,
+            cantidad: i.restockNecesario
+          })),
           createdAt: serverTimestamp()
         });
+
+        // Sumar automáticamente el restock en cada producto faltante
+        if (tieneRestock) {
+          for (const it of itemsConRestock) {
+            const prod = productos.find((pr) => pr.id === it.productoId);
+            if (prod) {
+              await updateDoc(doc(db, "productos", prod.id), {
+                restockSolicitado: (Number(prod.restockSolicitado) || 0) + it.restockNecesario
+              });
+            }
+          }
+
+          // Notificar por EmailJS al administrador
+          if (window.emailjs && EMAILJS_PUBLIC_KEY) {
+            const detalleTxt = itemsConRestock.map((i) => `${i.nombre} (+${i.restockNecesario})`).join(", ");
+            await emailjs.send(
+              EMAILJS_SERVICE_ID,
+              EMAILJS_TEMPLATE_ID,
+              {
+                nombre: `${miPerfil.nombre || currentUser.email} — RESTOCK Pedido #${numero}`,
+                email: `Faltan: ${detalleTxt}`,
+                link_habilitar: window.location.origin
+              },
+              { publicKey: EMAILJS_PUBLIC_KEY }
+            ).catch((err) => console.error("Error EmailJS restock:", err));
+          }
+        }
 
         cart = {};
         comprobanteBase64 = "";
         comprobanteNombre = "";
-        showToast(`Pedido #${numero} enviado`);
+        showToast(
+          tieneRestock
+            ? `Pedido #${numero} enviado con aviso de restock al administrador`
+            : `Pedido #${numero} enviado`
+        );
       });
     }
 
@@ -1199,6 +1287,14 @@
             </div>
             <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${badgeEstado(p.estado)}">${labelEstado(p.estado)}</span>
           </div>
+
+          ${
+            p.tieneRestock
+              ? `<div class="p-2.5 rounded-xl bg-agm-magenta/10 border border-agm-magenta/30 text-xs font-medium text-agm-magenta">
+                   Este pedido incluye productos solicitados a restock.
+                 </div>`
+              : ""
+          }
 
           ${
             p.estado === "preparado"
